@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct ReviewView: View {
     // @Query var cards: [Card]  // Automatically fetches stored data
@@ -24,6 +25,9 @@ struct ReviewView: View {
     @State var lastCard = false
     @State var reverse = false
     @State var cycle5 = false
+    
+    @State private var frontTextAvailableWidth: CGFloat = 0
+    private let frontFontSize: CGFloat = 70
     
     // DateFormatter to format the date
     private let dateFormatter: DateFormatter = {
@@ -74,15 +78,26 @@ struct ReviewView: View {
                         Text(cardsToReview[currentCardIndex].hiragana ?? " ")
                             .foregroundStyle(.primary)
                             .opacity(showAll ? 1 : 0)
-                        if reverse {
-                            Text(cardsToReview[currentCardIndex].front)
-                                .font(.system(size: 70))
-                                .foregroundStyle(.primary)
-                                .opacity(showAll ? 1 : 0)
-                        } else {
-                            Text(cardsToReview[currentCardIndex].front)
-                                .font(.system(size: 70))
-                        }
+                        let front = cardsToReview[currentCardIndex].front
+                        let twoLines = shouldUseTwoLines(for: front)
+
+                        Text(front)
+                            .font(.system(size: frontFontSize))
+                            .foregroundStyle(.primary)
+                            .lineLimit(twoLines ? 2 : 1)
+                            .minimumScaleFactor(0.3)
+                            .allowsTightening(true)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .opacity(reverse ? (showAll ? 1 : 0) : 1)
+                            // Capture the available width for fitting decisions
+                            .background(
+                                GeometryReader { geo in
+                                    Color.clear
+                                        .onAppear { frontTextAvailableWidth = geo.size.width }
+                                        .onChange(of: geo.size.width) { _, newValue in frontTextAvailableWidth = newValue }
+                                }
+                            )
                     }
                     .padding()
                     Divider()
@@ -153,6 +168,21 @@ struct ReviewView: View {
                 lastCard = true
             }
         }
+    }
+    
+    private func shouldUseTwoLines(for text: String) -> Bool {
+        // If we don't know our width yet, be conservative and allow 2 lines.
+        guard frontTextAvailableWidth > 0 else { return true }
+
+        // Measure the text's single-line width at the base font size.
+        let font = UIFont.systemFont(ofSize: frontFontSize)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+        let measured = (text as NSString).size(withAttributes: attrs).width
+
+        // If it can fit on ONE line when shrunk down to the minimum scale factor, keep it 1 line.
+        // Otherwise, allow 2 lines.
+        let minScale: CGFloat = 0.3
+        return (measured * minScale) > frontTextAvailableWidth
     }
     
     func markCorrect() {
