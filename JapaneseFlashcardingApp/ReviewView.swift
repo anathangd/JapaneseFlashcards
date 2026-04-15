@@ -78,6 +78,7 @@ struct ReviewView: View {
                         Text(cardsToReview[currentCardIndex].hiragana ?? " ")
                             .foregroundStyle(.primary)
                             .opacity(showAll ? 1 : 0)
+                        
                         let front = cardsToReview[currentCardIndex].front
                         let twoLines = shouldUseTwoLines(for: front)
 

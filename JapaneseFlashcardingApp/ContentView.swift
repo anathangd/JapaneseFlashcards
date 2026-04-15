@@ -89,7 +89,10 @@ struct ContentView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .sheet(isPresented: $showNewStackView) {
+                    .sheet(isPresented: $showNewStackView, onDismiss: {
+                        // Recompute after a new stack is created/edited in the sheet
+                        recomputeSortedDisplayStacks()
+                    }) {
                         NewStackView()
                     }
                 }
@@ -97,6 +100,9 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            recomputeSortedDisplayStacks()
+        }
+        .onChange(of: stacks.count) { _, _ in
             recomputeSortedDisplayStacks()
         }
         .fileImporter(
@@ -175,19 +181,7 @@ struct ContentView: View {
 
     private func exportBackupJSON() {
         do {
-            // Fetch all entities we want to export
-            let allCards = try modelContext.fetch(FetchDescriptor<Card>())
-            let allStacks = try modelContext.fetch(FetchDescriptor<Stack>())
-            let allLevelStacks = try modelContext.fetch(FetchDescriptor<LevelStack>())
-            let allDisplayStacks = try modelContext.fetch(FetchDescriptor<DisplayStacks>())
-
-            let payload = BackupPayload(
-                createdAt: Date(),
-                cards: allCards.map { CardDTO(from: $0) },
-                stacks: allStacks.map { StackDTO(from: $0) },
-                levelStacks: allLevelStacks.map { LevelStackDTO(from: $0) },
-                displayStacks: allDisplayStacks.map { DisplayStacksDTO(from: $0) }
-            )
+            let payload = try currentBackupPayload()
 
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -218,69 +212,30 @@ struct ContentView: View {
             decoder.dateDecodingStrategy = .iso8601
 
             let payload = try decoder.decode(BackupPayload.self, from: data)
+            let rollbackPayload = try currentBackupPayload()
 
-            // Replace-import: wipe existing data then restore
-            try deleteAllExistingData()
+            do {
+                // Replace-import: wipe existing data then restore from selected payload
+                try deleteAllExistingData()
+                try restore(from: payload)
+            } catch {
+                print("❌ Import failed, attempting automatic rollback: \(error)")
 
-            // 1) Create base objects first (no relationships yet)
-            var cardByID: [UUID: Card] = [:]
-            for dto in payload.cards {
-                let card = Card(
-                    front: dto.front,
-                    back: dto.back,
-                    dateCreated: dto.dateCreated,
-                    timesSeen: dto.timesSeen,
-                    level: dto.level,
-                    nextReviewDate: dto.nextReviewDate,
-                    hiragana: dto.hiragana
-                )
-                card.id = dto.id
-                modelContext.insert(card)
-                cardByID[dto.id] = card
+                do {
+                    try deleteAllExistingData()
+                    try restore(from: rollbackPayload)
+                    recomputeSortedDisplayStacks()
+                    importStatusMessage = "❌ Import failed and your previous data was restored."
+                    showImportAlert = true
+                    return
+                } catch {
+                    importStatusMessage = "❌ Import failed, and rollback failed: \(error.localizedDescription)"
+                    showImportAlert = true
+                    print("❌ Rollback also failed: \(error)")
+                    return
+                }
             }
 
-            var stackByID: [UUID: Stack] = [:]
-            for dto in payload.stacks {
-                let stack = Stack(name: dto.name)
-                stack.id = dto.id
-                stack.lastReviewedDate = dto.lastReviewedDate
-                modelContext.insert(stack)
-                stackByID[dto.id] = stack
-            }
-
-            var levelStackByID: [UUID: LevelStack] = [:]
-            for dto in payload.levelStacks {
-                let levelStack = LevelStack(level: dto.level)
-                levelStack.id = dto.id
-                levelStack.lastReviewedDate = dto.lastReviewedDate
-                modelContext.insert(levelStack)
-                levelStackByID[dto.id] = levelStack
-            }
-
-            var displayByName: [String: DisplayStacks] = [:]
-            for dto in payload.displayStacks {
-                let display = DisplayStacks(name: dto.name, stacks: [])
-                modelContext.insert(display)
-                displayByName[dto.name] = display
-            }
-
-            // 2) Rebuild relationships
-            for dto in payload.stacks {
-                guard let stack = stackByID[dto.id] else { continue }
-                stack.cards = dto.cardIDs.compactMap { cardByID[$0] }
-            }
-
-            for dto in payload.levelStacks {
-                guard let levelStack = levelStackByID[dto.id] else { continue }
-                levelStack.stacks = dto.stackIDs.compactMap { stackByID[$0] }
-            }
-
-            for dto in payload.displayStacks {
-                guard let display = displayByName[dto.name] else { continue }
-                display.stacks = dto.stackIDs.compactMap { stackByID[$0] }
-            }
-
-            try modelContext.save()
             recomputeSortedDisplayStacks()
 
             importStatusMessage = "✅ Imported backup: \(url.lastPathComponent)"
@@ -306,6 +261,83 @@ struct ContentView: View {
 
         let cards = try modelContext.fetch(FetchDescriptor<Card>())
         cards.forEach { modelContext.delete($0) }
+
+        try modelContext.save()
+    }
+
+    private func currentBackupPayload() throws -> BackupPayload {
+        let allCards = try modelContext.fetch(FetchDescriptor<Card>())
+        let allStacks = try modelContext.fetch(FetchDescriptor<Stack>())
+        let allLevelStacks = try modelContext.fetch(FetchDescriptor<LevelStack>())
+        let allDisplayStacks = try modelContext.fetch(FetchDescriptor<DisplayStacks>())
+
+        return BackupPayload(
+            createdAt: Date(),
+            cards: allCards.map { CardDTO(from: $0) },
+            stacks: allStacks.map { StackDTO(from: $0) },
+            levelStacks: allLevelStacks.map { LevelStackDTO(from: $0) },
+            displayStacks: allDisplayStacks.map { DisplayStacksDTO(from: $0) }
+        )
+    }
+
+    private func restore(from payload: BackupPayload) throws {
+        // 1) Create base objects first (no relationships yet)
+        var cardByID: [UUID: Card] = [:]
+        for dto in payload.cards {
+            let card = Card(
+                front: dto.front,
+                back: dto.back,
+                dateCreated: dto.dateCreated,
+                timesSeen: dto.timesSeen,
+                level: dto.level,
+                nextReviewDate: dto.nextReviewDate,
+                hiragana: dto.hiragana
+            )
+            card.id = dto.id
+            modelContext.insert(card)
+            cardByID[dto.id] = card
+        }
+
+        var stackByID: [UUID: Stack] = [:]
+        for dto in payload.stacks {
+            let stack = Stack(name: dto.name)
+            stack.id = dto.id
+            stack.lastReviewedDate = dto.lastReviewedDate
+            modelContext.insert(stack)
+            stackByID[dto.id] = stack
+        }
+
+        var levelStackByID: [UUID: LevelStack] = [:]
+        for dto in payload.levelStacks {
+            let levelStack = LevelStack(level: dto.level)
+            levelStack.id = dto.id
+            levelStack.lastReviewedDate = dto.lastReviewedDate
+            modelContext.insert(levelStack)
+            levelStackByID[dto.id] = levelStack
+        }
+
+        var displayByName: [String: DisplayStacks] = [:]
+        for dto in payload.displayStacks {
+            let display = DisplayStacks(name: dto.name, stacks: [])
+            modelContext.insert(display)
+            displayByName[dto.name] = display
+        }
+
+        // 2) Rebuild relationships
+        for dto in payload.stacks {
+            guard let stack = stackByID[dto.id] else { continue }
+            stack.cards = dto.cardIDs.compactMap { cardByID[$0] }
+        }
+
+        for dto in payload.levelStacks {
+            guard let levelStack = levelStackByID[dto.id] else { continue }
+            levelStack.stacks = dto.stackIDs.compactMap { stackByID[$0] }
+        }
+
+        for dto in payload.displayStacks {
+            guard let display = displayByName[dto.name] else { continue }
+            display.stacks = dto.stackIDs.compactMap { stackByID[$0] }
+        }
 
         try modelContext.save()
     }

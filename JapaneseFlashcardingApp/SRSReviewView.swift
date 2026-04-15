@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct SRSReviewView: View {
     @Environment(\.modelContext) private var modelContext
@@ -22,6 +23,10 @@ struct SRSReviewView: View {
     @State var lastCard = false
     @State var level0Advanced = 0
     @State var debuggingCounter = 0
+    
+    @State private var frontTextAvailableWidth: CGFloat = 0
+    private let frontFontSize: CGFloat = 70
+    
     
     // DateFormatter to format the date
     private let dateFormatter: DateFormatter = {
@@ -60,8 +65,26 @@ struct SRSReviewView: View {
                         Text(cardsToReview[currentCardIndex].hiragana ?? " ")
                             .foregroundStyle(.primary)
                             .opacity(showAll ? 1 : 0)
-                        Text(cardsToReview[currentCardIndex].front)
-                            .font(.system(size: 70))
+                        
+                        let front = cardsToReview[currentCardIndex].front
+                        let twoLines = shouldUseTwoLines(for: front)
+                        
+                        Text(front)
+                            .font(.system(size: frontFontSize))
+                            .foregroundStyle(.primary)
+                            .lineLimit(twoLines ? 2 : 1)
+                            .minimumScaleFactor(0.3)
+                            .allowsTightening(true)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            // Capture the available width for fitting decisions
+                            .background(
+                                GeometryReader { geo in
+                                    Color.clear
+                                        .onAppear { frontTextAvailableWidth = geo.size.width }
+                                        .onChange(of: geo.size.width) { _, newValue in frontTextAvailableWidth = newValue }
+                                }
+                            )
                     }
                     .padding()
                     Divider()
@@ -120,6 +143,22 @@ struct SRSReviewView: View {
         }
     }
     
+    private func shouldUseTwoLines(for text: String) -> Bool {
+        // If we don't know our width yet, be conservative and allow 2 lines.
+        guard frontTextAvailableWidth > 0 else { return true }
+
+        // Measure the text's single-line width at the base font size.
+        let font = UIFont.systemFont(ofSize: frontFontSize)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+        let measured = (text as NSString).size(withAttributes: attrs).width
+
+        // If it can fit on ONE line when shrunk down to the minimum scale factor, keep it 1 line.
+        // Otherwise, allow 2 lines.
+        let minScale: CGFloat = 0.3
+        return (measured * minScale) > frontTextAvailableWidth
+    }
+    
+    
     func markCorrect() {
         showAll = false
         guard currentCardIndex < stack.cards.count else { return }
@@ -171,7 +210,7 @@ struct SRSReviewView: View {
         if lastCard && level0Advanced == 0 && !cardsToReview.contains(where: { $0.level == 0 }) {
             finished = true
             stack.lastReviewedDate = Date()
-            print("stack last reviewed date: \(stack.lastReviewedDate ?? Date() + 100)") // ? idk what to put there
+            print("stack last reviewed date: \(stack.lastReviewedDate?.description ?? "unknown")")
             modelContext.insert(stack)
             handleReviewCompletion()
             
@@ -204,7 +243,7 @@ struct SRSReviewView: View {
         if lastCard && level0Advanced == 0 && !cardsToReview.contains(where: { $0.level == 0 }) {
             finished = true
             stack.lastReviewedDate = Date()
-            print("stack last reviewed date: \(stack.lastReviewedDate ?? Date() + 100)") // ? idk what to put there
+            print("stack last reviewed date: \(stack.lastReviewedDate?.description ?? "unknown")")
             handleReviewCompletion()
         }
         lastCard = cardsToReview.count == 1
@@ -260,7 +299,7 @@ struct SRSReviewView: View {
             if let burnedStack = try? modelContext.fetch(fetchRequest).first(where: { $0.name == "Burned"}) {
                 for card in passedCards {
                     card.level = 8
-                    card.nextReviewDate = Calendar.current.date(byAdding: .year, value: 10, to: Date())! // 10 years later
+                    card.nextReviewDate = safeDateByAdding(.year, value: 10) // 10 years later
                     modelContext.insert(card) // Save updated card
                     
                     // Add the card to the existing level1 stack
@@ -299,22 +338,26 @@ struct SRSReviewView: View {
         // Calculate the next review date based on the level
         switch level {
         case 1:
-            return Calendar.current.date(byAdding: .day, value: 1, to: Date())! // Next day
+            return safeDateByAdding(.day, value: 1) // Next day
         case 2:
-            return Calendar.current.date(byAdding: .day, value: 2, to: Date())! // 2 days later
+            return safeDateByAdding(.day, value: 2) // 2 days later
         case 3:
-            return Calendar.current.date(byAdding: .day, value: 7, to: Date())! // 1 week later
+            return safeDateByAdding(.day, value: 7) // 1 week later
         case 4:
-            return Calendar.current.date(byAdding: .day, value: 14, to: Date())! // 2 weeks later
+            return safeDateByAdding(.day, value: 14) // 2 weeks later
         case 5:
-            return Calendar.current.date(byAdding: .day, value: 31, to: Date())! // 1 month later
+            return safeDateByAdding(.day, value: 31) // 1 month later
         case 6:
-            return Calendar.current.date(byAdding: .day, value: 93, to: Date())! // 3 months later
+            return safeDateByAdding(.day, value: 93) // 3 months later
         case 7:
-            return Calendar.current.date(byAdding: .day, value: 186, to: Date())! // 6 months later
+            return safeDateByAdding(.day, value: 186) // 6 months later
         default:
             return Date() // Default to now
         }
+    }
+
+    private func safeDateByAdding(_ component: Calendar.Component, value: Int, base: Date = Date()) -> Date {
+        Calendar.current.date(byAdding: component, value: value, to: base) ?? base
     }
     
     func save() {
