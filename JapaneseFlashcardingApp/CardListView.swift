@@ -29,17 +29,6 @@ struct CardListView: View {
                                     .foregroundColor(.gray)
                                     .lineLimit(1)
                             }
-//                            Button(action: {
-//                                moveCardToLevel1(card: card)
-//                                print("card moved to Level 1 stack")
-//                            }) {
-//                                Text("Move to Level 1 Stack")
-//                                    .font(.body)
-//                                    .padding(5)
-//                                    .background(Color.blue)
-//                                    .foregroundColor(.white)
-//                                    .cornerRadius(5)
-//                            }
                         }
                         Spacer()
                         VStack {
@@ -52,7 +41,6 @@ struct CardListView: View {
                         }
                     }
                     .contentShape(Rectangle())
-                    // comment the whole on tap gesture
                     .onTapGesture {
                         selectedCard = card  // Set the selected card
                     }

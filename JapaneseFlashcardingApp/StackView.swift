@@ -31,22 +31,6 @@ struct StackView: View {
                         .capsuleButtonStyle()
                 }
                 
-                //            Button(action: {}, label: {
-                //                NavigationLink("Review", destination: ReviewView(stack: stack)).padding(20)
-                //            })
-                //            .background(.black)
-                //            .foregroundStyle(.white)
-                //            .clipShape(Capsule())
-                //            .padding(10)
-                //
-                //            Button(action: {}, label: {
-                //                NavigationLink("List", destination: CardListView(stack: stack)).padding(20)
-                //            })
-                //            .background(.black)
-                //            .foregroundStyle(.white)
-                //            .clipShape(Capsule())
-                //            .padding(10)
-                
                 Spacer()
             }
         }

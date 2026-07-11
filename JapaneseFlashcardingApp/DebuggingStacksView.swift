@@ -16,46 +16,6 @@ struct DebuggingStacksView: View {
         NavigationView {
             List(stacks, id: \.id) { stack in
                 
-                //Delete button
-//                if stack.cards.isEmpty {
-//                    Button(action: {
-//                        deleteEmptyStack(stack: stack)
-//                    }) {
-//                        Text("Delete Empty Stack \(stack.name)")
-//                            .font(.body)
-//                            .padding(15)
-//                            .background(Color.red)
-//                            .foregroundColor(.white)
-//                            .cornerRadius(5)
-//                    
-//                    }
-//                }
-                
-                // Button to move all cards to Level 0
-//                Button(action: {
-//                    moveCardsToLevel0(stack: stack)
-//                }) {
-//                    Text("Move to Level 0")
-//                        .font(.body)
-//                        .padding(5)
-//                        .background(Color.blue)
-//                        .foregroundColor(.white)
-//                        .cornerRadius(5)
-//                }
-                
-                // Button to remove all cards from the stack
-//                        Button(action: {
-//                            removeAllCards(from: stack)
-//                        }) {
-//                            Text("Remove All Cards")
-//                                .font(.body)
-//                                .padding(5)
-//                                .background(Color.orange)
-//                                .foregroundColor(.white)
-//                                .cornerRadius(5)
-//                        }
-
-                
                 NavigationLink(destination: StackView(stack: stack)) {
                     VStack(alignment: .leading) {
                         Text(stack.name)

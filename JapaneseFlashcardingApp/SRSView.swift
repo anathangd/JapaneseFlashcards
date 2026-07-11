@@ -79,13 +79,6 @@ struct SRSView: View {
                             Text("Review Level 0 (\(level0Stack.cards.count) cards)")
                                 .capsuleButtonStyle()
                         }
-                        //                    Button(action: {}, label: {
-                        //                        NavigationLink("Review Level 0 (\(level0Stack.cards.count) cards)", destination: SRSReviewView(stack: level0Stack)).padding(20)
-                        //                    })
-                        //                    .background(.black)
-                        //                    .foregroundStyle(.white)
-                        //                    .clipShape(Capsule())
-                        //                    .padding(10)
                     }
                 }
                 
