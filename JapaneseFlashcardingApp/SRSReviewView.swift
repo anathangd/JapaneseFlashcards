@@ -23,6 +23,7 @@ struct SRSReviewView: View {
     @State var lastCard = false
     @State var level0Advanced = 0
     @State var debuggingCounter = 0
+    @State private var selectedCard: Card?
     
     @State private var frontTextAvailableWidth: CGFloat = 0
     private let frontFontSize: CGFloat = 70
@@ -77,6 +78,11 @@ struct SRSReviewView: View {
                             .allowsTightening(true)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
+                            .onLongPressGesture {
+                                print("long pressed")
+                                guard currentCardIndex < cardsToReview.count else { return }
+                                selectedCard = cardsToReview[currentCardIndex]
+                            }
                             // Capture the available width for fitting decisions
                             .background(
                                 GeometryReader { geo in
@@ -140,6 +146,9 @@ struct SRSReviewView: View {
             print("This is the SRSReviewView")
             cardsToReview = stack.cards
             lastCard = stack.cards.count == 1
+        }
+        .sheet(item: $selectedCard) { card in
+            EditCardView(card: card)
         }
     }
     

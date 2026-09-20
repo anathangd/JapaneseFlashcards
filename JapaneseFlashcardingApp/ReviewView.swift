@@ -25,6 +25,7 @@ struct ReviewView: View {
     @State var lastCard = false
     @State var reverse = false
     @State var cycle5 = false
+    @State private var selectedCard: Card?
     
     @State private var frontTextAvailableWidth: CGFloat = 0
     private let frontFontSize: CGFloat = 70
@@ -91,6 +92,10 @@ struct ReviewView: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
                             .opacity(reverse ? (showAll ? 1 : 0) : 1)
+                            .onLongPressGesture {
+                                guard currentCardIndex < cardsToReview.count else { return }
+                                selectedCard = cardsToReview[currentCardIndex]
+                            }
                             // Capture the available width for fitting decisions
                             .background(
                                 GeometryReader { geo in
@@ -168,6 +173,9 @@ struct ReviewView: View {
             if currentCardIndex + 1 == cardsToReview.count {
                 lastCard = true
             }
+        }
+        .sheet(item: $selectedCard) { card in
+            EditCardView(card: card)
         }
     }
     
