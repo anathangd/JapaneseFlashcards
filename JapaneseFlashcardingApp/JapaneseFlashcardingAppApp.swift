@@ -10,7 +10,9 @@ import SwiftData
 
 @main
 struct JapaneseFlashcardingAppApp: App {
-    private let modelContainerResult: Result<ModelContainer, Error> = {
+    @State private var modelContainerResult = Self.openModelContainer()
+
+    private static func openModelContainer() -> Result<ModelContainer, Error> {
         let schema = Schema([Card.self, Stack.self, DisplayStacks.self, LevelStack.self]) // Make sure all models are listed here
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -18,9 +20,10 @@ struct JapaneseFlashcardingAppApp: App {
             let container = try ModelContainer(for: schema, configurations: [modelConfiguration])
             return .success(container)
         } catch {
+            print("Flashcard store failed to open: \(String(reflecting: error)); \((error as NSError).userInfo)")
             return .failure(error)
         }
-    }()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -32,7 +35,9 @@ struct JapaneseFlashcardingAppApp: App {
                     }
                     .modelContainer(sharedModelContainer)
             case .failure(let error):
-                StartupErrorView(errorDescription: error.localizedDescription)
+                StartupErrorView(error: error) {
+                    modelContainerResult = Self.openModelContainer()
+                }
             }
         }
     }
@@ -191,22 +196,37 @@ struct JapaneseFlashcardingAppApp: App {
 }
 
 private struct StartupErrorView: View {
-    let errorDescription: String
+    let error: Error
+    let retry: () -> Void
+
+    private var errorDetails: String {
+        let nsError = error as NSError
+        return "\(String(reflecting: error))\n\(nsError.domain) (\(nsError.code))\n\(nsError.userInfo)"
+    }
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("Unable to open your flashcard data")
-                .font(.title2)
-                .fontWeight(.semibold)
-                .multilineTextAlignment(.center)
-            Text("Try reopening the app. If this keeps happening, export or restore from a backup.")
-                .multilineTextAlignment(.center)
-            Text(errorDescription)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.top, 8)
+        ScrollView {
+            VStack(spacing: 16) {
+                Text("Unable to open your flashcard data")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .multilineTextAlignment(.center)
+                Text("Your existing data has not been deleted. Unlock your device and try again. Do not delete the app before saving a copy of its data.")
+                    .multilineTextAlignment(.center)
+                Button(action: retry) {
+                    Label("Try Again", systemImage: "arrow.clockwise")
+                }
+                ShareLink(item: errorDetails) {
+                    Label("Share Error Details", systemImage: "square.and.arrow.up")
+                }
+                Text(errorDetails)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+                    .padding(.top, 8)
+            }
+            .padding(24)
         }
-        .padding(24)
     }
 }

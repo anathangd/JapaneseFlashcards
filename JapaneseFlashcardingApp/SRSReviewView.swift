@@ -9,6 +9,17 @@ import SwiftUI
 import SwiftData
 import UIKit
 
+private struct ReviewButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+    }
+}
+
 struct SRSReviewView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) var dismiss
@@ -139,6 +150,7 @@ struct SRSReviewView: View {
                                 .padding(20)
                         }
                     } // correct and incorrect buttons
+                    .buttonStyle(ReviewButtonStyle())
                 } // correct and incorrect buttons
             }
         }
